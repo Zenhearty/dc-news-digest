@@ -1,9 +1,11 @@
 name: Weekly roll-up
 
 on:
-  schedule:
-    # Mondays 08:00 JST (23:00 UTC Sunday)
-    - cron: "0 23 * * 0"
+  # Schedule paused: rollup.py needs an XAI_API_KEY repo secret, and none is
+  # set yet. Uncomment the schedule once the secret exists.
+  # schedule:
+  #   # Mondays 08:00 JST (23:00 UTC Sunday)
+  #   - cron: "0 23 * * 0"
   workflow_dispatch: {}
 
 permissions:
@@ -19,13 +21,27 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Check for API key
+        id: keycheck
+        env:
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: |
+          if [ -z "$XAI_API_KEY" ]; then
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::XAI_API_KEY secret is not set, so generation is skipped. Add the secret and re-run this workflow to generate a roll-up."
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Generate the weekly roll-up
+        if: steps.keycheck.outputs.present == 'true'
         env:
           XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
           DIGEST_LANG: en
         run: python3 rollup.py
 
       - name: Commit the roll-up
+        if: steps.keycheck.outputs.present == 'true'
         run: |
           git config user.name "dc-news-digest bot"
           git config user.email "actions@github.com"
